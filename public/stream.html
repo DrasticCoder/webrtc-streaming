@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebRTC Stream Viewer</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+        background-color: #f5f5f5;
+      }
+      .container {
+        background: white;
+        padding: 30px;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+      }
+      h1 {
+        color: #333;
+        text-align: center;
+        margin-bottom: 30px;
+      }
+      .video-container {
+        text-align: center;
+        margin: 20px 0;
+        position: relative;
+      }
+      #videoPlayer {
+        width: 100%;
+        max-width: 800px;
+        height: 450px;
+        background: #000;
+        border-radius: 8px;
+      }
+      .overlay {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(0, 0, 0, 0.8);
+        color: white;
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: bold;
+      }
+      .latency-indicator {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        background: rgba(0, 255, 0, 0.8);
+        color: white;
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: bold;
+      }
+      .controls {
+        text-align: center;
+        margin: 20px 0;
+      }
+      button {
+        background: #4caf50;
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        margin: 0 10px;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 16px;
+        transition: background-color 0.3s;
+      }
+      button:hover {
+        background: #45a049;
+      }
+      button:disabled {
+        background: #cccccc;
+        cursor: not-allowed;
+      }
+      .pause-btn {
+        background: #ff9800;
+      }
+      .pause-btn:hover {
+        background: #f57c00;
+      }
+      .stop-btn {
+        background: #f44336;
+      }
+      .stop-btn:hover {
+        background: #da190b;
+      }
+      .status {
+        text-align: center;
+        padding: 15px;
+        margin: 20px 0;
+        border-radius: 5px;
+        font-weight: bold;
+      }
+      .status.active {
+        background: #d4edda;
+        color: #155724;
+        border: 1px solid #c3e6cb;
+      }
+      .status.paused {
+        background: #fff3cd;
+        color: #856404;
+        border: 1px solid #ffeaa7;
+      }
+      .status.stopped {
+        background: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+      }
+      .status.loading {
+        background: #d1ecf1;
+        color: #0c5460;
+        border: 1px solid #bee5eb;
+      }
+      .broadcasters-info {
+        background: #e9ecef;
+        padding: 15px;
+        border-radius: 5px;
+        margin: 20px 0;
+      }
+      .broadcasters-info h3 {
+        margin-top: 0;
+        color: #495057;
+      }
+      .broadcaster-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 10px 0;
+      }
+      .broadcaster-item {
+        background: #007bff;
+        color: white;
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-size: 14px;
+        cursor: pointer;
+        transition: all 0.3s;
+      }
+      .broadcaster-item:hover {
+        background: #0056b3;
+        transform: scale(1.05);
+      }
+      .broadcaster-item.active {
+        background: #28a745;
+        animation: pulse 2s infinite;
+      }
+      @keyframes pulse {
+        0% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.7;
+        }
+        100% {
+          opacity: 1;
+        }
+      }
+      .settings {
+        background: #f8f9fa;
+        padding: 15px;
+        border-radius: 5px;
+        margin: 20px 0;
+      }
+      .settings h3 {
+        margin-top: 0;
+        color: #495057;
+      }
+      .setting-item {
+        margin: 10px 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .setting-item label {
+        min-width: 150px;
+        font-weight: bold;
+      }
+      .setting-item input[type='range'] {
+        flex: 1;
+        max-width: 200px;
+      }
+      .setting-item input[type='checkbox'] {
+        transform: scale(1.2);
+      }
+      .stats {
+        background: #e3f2fd;
+        padding: 15px;
+        border-radius: 5px;
+        margin: 20px 0;
+      }
+      .stats h3 {
+        margin-top: 0;
+        color: #1565c0;
+      }
+      .stat-item {
+        display: flex;
+        justify-content: space-between;
+        margin: 8px 0;
+      }
+      .info {
+        background: #e9ecef;
+        padding: 15px;
+        border-radius: 5px;
+        margin: 20px 0;
+      }
+      .info h3 {
+        margin-top: 0;
+        color: #495057;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>⚡ WebRTC Stream Viewer</h1>
+
+      <div class="video-container">
+        <video id="videoPlayer" autoplay playsinline></video>
+        <div class="overlay" id="streamInfo">
+          <div>Current Stream: <span id="currentBroadcaster">None</span></div>
+          <div>Next Switch: <span id="countdown">--</span>s</div>
+          <div>Auto-Switch: <span id="autoSwitchStatus">OFF</span></div>
+        </div>
+        <div class="latency-indicator" id="latencyIndicator">
+          &lt;500ms Latency
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" onclick="startViewing()">Start Viewing</button>
+        <button
+          id="pauseBtn"
+          onclick="pauseAutoSwitch()"
+          class="pause-btn"
+          disabled
+        >
+          Pause Auto-Switch
+        </button>
+        <button id="stopBtn" onclick="stopViewing()" class="stop-btn" disabled>
+          Stop Viewing
+        </button>
+        <button onclick="refreshBroadcasters()">Refresh Streams</button>
+      </div>
+
+      <div id="status" class="status stopped">Ready to start viewing</div>
+
+      <div class="settings">
+        <h3>⚙️ Settings</h3>
+        <div class="setting-item">
+          <label>Switch Interval:</label>
+          <input
+            type="range"
+            id="switchInterval"
+            min="2"
+            max="15"
+            value="5"
+            onchange="updateSwitchInterval()"
+          />
+          <span id="intervalValue">5</span> seconds
+        </div>
+        <div class="setting-item">
+          <label>Auto-play:</label>
+          <input
+            type="checkbox"
+            id="autoPlay"
+            checked
+            onchange="updateAutoPlay()"
+          />
+          <span>Automatically start playing streams</span>
+        </div>
+        <div class="setting-item">
+          <label>Manual Selection:</label>
+          <input
+            type="checkbox"
+            id="manualMode"
+            onchange="updateManualMode()"
+          />
+          <span>Click broadcaster buttons to switch manually</span>
+        </div>
+      </div>
+
+      <div class="stats">
+        <h3>📊 WebRTC Stats</h3>
+        <div class="stat-item">
+          <span>Connection State:</span>
+          <span id="connectionState">Not connected</span>
+        </div>
+        <div class="stat-item">
+          <span>Video Resolution:</span>
+          <span id="videoResolution">--</span>
+        </div>
+        <div class="stat-item">
+          <span>Bitrate:</span>
+          <span id="bitrate">-- kbps</span>
+        </div>
+        <div class="stat-item">
+          <span>Packets Lost:</span>
+          <span id="packetsLost">--</span>
+        </div>
+      </div>
+
+      <div class="broadcasters-info">
+        <h3>📡 Active Broadcasters (<span id="broadcasterCount">0</span>)</h3>
+        <div id="broadcastersList" class="broadcaster-list">
+          <div style="color: #666; font-style: italic">
+            No active broadcasters
+          </div>
+        </div>
+        <div style="margin-top: 10px; font-size: 12px; color: #666">
+          Click any broadcaster to switch instantly • Auto-refresh every 5
+          seconds
+        </div>
+      </div>
+
+      <div class="info">
+        <h3>🚀 WebRTC Real-Time Streaming</h3>
+        <ul>
+          <li>
+            <strong>&lt;500ms Latency:</strong> True real-time with WebRTC
+          </li>
+          <li>
+            <strong>Instant Switching:</strong> No buffering or black screens
+          </li>
+          <li><strong>High Quality:</strong> Direct peer-to-peer streaming</li>
+          <li><strong>No File Storage:</strong> Pure in-memory streaming</li>
+        </ul>
+        <p>
+          <strong>Start a broadcast:</strong>
+          <a href="/video.html">Go to broadcaster page</a>
+        </p>
+      </div>
+    </div>
+
+    <script>
+      let ws = null;
+      let broadcasters = [];
+      let currentBroadcasterIndex = 0;
+      let isViewing = false;
+      let isPaused = false;
+      let isManualMode = false;
+      let switchInterval = 5; // seconds
+      let switchTimer = null;
+      let countdownTimer = null;
+      let countdownValue = 0;
+      let refreshTimer = null;
+      let viewerId = null;
+      let currentPeerConnection = null;
+      let statsInterval = null;
+
+      const videoPlayer = document.getElementById('videoPlayer');
+
+      // Generate unique viewer ID
+      viewerId = 'viewer_' + Math.random().toString(36).substr(2, 9);
+
+      // WebRTC configuration
+      const rtcConfig = {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+        ],
+      };
+
+      // Initialize
+      window.addEventListener('load', function () {
+        connectWebSocket();
+        startRefreshTimer();
+      });
+
+      function connectWebSocket() {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}`;
+
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = function () {
+          console.log('WebSocket connected');
+
+          // Register as viewer
+          ws.send(
+            JSON.stringify({
+              type: 'register-viewer',
+              viewerId: viewerId,
+            }),
+          );
+        };
+
+        ws.onmessage = function (event) {
+          try {
+            const data = JSON.parse(event.data);
+            console.log('Received message:', data);
+
+            switch (data.type) {
+              case 'viewer-registered':
+                console.log('Successfully registered as viewer');
+                broadcasters = data.broadcasters || [];
+                updateBroadcastersList();
+                break;
+              case 'broadcasters-updated':
+                broadcasters = data.broadcasters || [];
+                updateBroadcastersList();
+                handleBroadcasterListChange();
+                break;
+              case 'webrtc-offer':
+                handleWebRTCOffer(data);
+                break;
+              case 'webrtc-ice-candidate':
+                handleICECandidate(data);
+                break;
+              case 'broadcaster-unavailable':
+                handleBroadcasterUnavailable(data.broadcasterId);
+                break;
+            }
+          } catch (error) {
+            console.error('Error parsing WebSocket message:', error);
+          }
+        };
+
+        ws.onclose = function () {
+          console.log('WebSocket disconnected');
+
+          // Try to reconnect after 3 seconds
+          setTimeout(connectWebSocket, 3000);
+        };
+
+        ws.onerror = function (error) {
+          console.error('WebSocket error:', error);
+        };
+      }
+
+      function startViewing() {
+        if (broadcasters.length === 0) {
+          updateStatus('No active broadcasters found', 'stopped');
+          return;
+        }
+
+        isViewing = true;
+        isPaused = false;
+        currentBroadcasterIndex = 0;
+
+        updateStatus('Starting viewer...', 'loading');
+        updateUI();
+
+        connectToCurrentBroadcaster();
+        if (!isManualMode) {
+          startAutoSwitch();
+        }
+      }
+
+      function stopViewing() {
+        isViewing = false;
+        isPaused = false;
+
+        // Close current peer connection
+        if (currentPeerConnection) {
+          currentPeerConnection.close();
+          currentPeerConnection = null;
+        }
+
+        // Clear video
+        videoPlayer.srcObject = null;
+
+        // Clear timers
+        clearInterval(switchTimer);
+        clearInterval(countdownTimer);
+        clearInterval(statsInterval);
+        switchTimer = null;
+        countdownTimer = null;
+        statsInterval = null;
+
+        updateStatus('Stopped', 'stopped');
+        updateConnectionState('Not connected');
+        updateUI();
+        updateStreamInfo();
+      }
+
+      function pauseAutoSwitch() {
+        if (isPaused) {
+          // Resume
+          isPaused = false;
+          if (!isManualMode) {
+            startAutoSwitch();
+          }
+          updateStatus('Auto-switching resumed', 'active');
+        } else {
+          // Pause
+          isPaused = true;
+          clearInterval(switchTimer);
+          clearInterval(countdownTimer);
+          switchTimer = null;
+          countdownTimer = null;
+          updateStatus('Auto-switching paused', 'paused');
+        }
+        updateUI();
+      }
+
+      function startAutoSwitch() {
+        if (!isViewing || isPaused || broadcasters.length <= 1 || isManualMode)
+          return;
+
+        clearInterval(switchTimer);
+        clearInterval(countdownTimer);
+
+        countdownValue = switchInterval;
+        updateCountdown();
+
+        // Countdown timer
+        countdownTimer = setInterval(() => {
+          countdownValue--;
+          updateCountdown();
+
+          if (countdownValue <= 0) {
+            switchToNextStream();
+            countdownValue = switchInterval;
+          }
+        }, 1000);
+
+        // Main switch timer
+        switchTimer = setInterval(() => {
+          switchToNextStream();
+          countdownValue = switchInterval;
+        }, switchInterval * 1000);
+      }
+
+      function switchToNextStream() {
+        if (!isViewing || broadcasters.length === 0) return;
+
+        currentBroadcasterIndex =
+          (currentBroadcasterIndex + 1) % broadcasters.length;
+        connectToCurrentBroadcaster();
+      }
+
+      function switchToBroadcaster(broadcasterId) {
+        const index = broadcasters.findIndex((b) => b.id === broadcasterId);
+        if (index !== -1) {
+          currentBroadcasterIndex = index;
+          connectToCurrentBroadcaster();
+        }
+      }
+
+      async function connectToCurrentBroadcaster() {
+        if (!isViewing || broadcasters.length === 0) return;
+
+        const currentBroadcaster = broadcasters[currentBroadcasterIndex];
+        if (!currentBroadcaster) return;
+
+        console.log(`Connecting to broadcaster: ${currentBroadcaster.id}`);
+
+        // Close existing connection
+        if (currentPeerConnection) {
+          currentPeerConnection.close();
+        }
+
+        try {
+          // Create new peer connection
+          currentPeerConnection = new RTCPeerConnection(rtcConfig);
+
+          // Handle incoming stream
+          currentPeerConnection.ontrack = function (event) {
+            console.log('Received remote stream');
+            videoPlayer.srcObject = event.streams[0];
+            updateStatus(`Playing: ${currentBroadcaster.id}`, 'active');
+            updateStreamInfo();
+            startStatsCollection();
+          };
+
+          // Handle ICE candidates
+          currentPeerConnection.onicecandidate = function (event) {
+            if (event.candidate) {
+              ws.send(
+                JSON.stringify({
+                  type: 'webrtc-ice-candidate',
+                  targetId: currentBroadcaster.id,
+                  candidate: event.candidate,
+                  fromId: viewerId,
+                  fromType: 'viewer',
+                }),
+              );
+            }
+          };
+
+          // Handle connection state changes
+          currentPeerConnection.onconnectionstatechange = function () {
+            console.log(
+              'Peer connection state:',
+              currentPeerConnection.connectionState,
+            );
+            updateConnectionState(currentPeerConnection.connectionState);
+
+            if (currentPeerConnection.connectionState === 'failed') {
+              // Try to reconnect or switch to next broadcaster
+              setTimeout(() => {
+                if (isViewing && broadcasters.length > 1) {
+                  switchToNextStream();
+                }
+              }, 1000);
+            }
+          };
+
+          // Request stream from broadcaster
+          ws.send(
+            JSON.stringify({
+              type: 'request-stream',
+              broadcasterId: currentBroadcaster.id,
+              viewerId: viewerId,
+            }),
+          );
+        } catch (error) {
+          console.error('Error connecting to broadcaster:', error);
+          updateStatus('Connection error', 'stopped');
+        }
+      }
+
+      async function handleWebRTCOffer(data) {
+        const { offer, fromId } = data;
+
+        if (currentPeerConnection) {
+          try {
+            await currentPeerConnection.setRemoteDescription(offer);
+
+            // Create answer
+            const answer = await currentPeerConnection.createAnswer();
+            await currentPeerConnection.setLocalDescription(answer);
+
+            // Send answer back to broadcaster
+            ws.send(
+              JSON.stringify({
+                type: 'webrtc-answer',
+                targetId: fromId,
+                answer: answer,
+                fromId: viewerId,
+                fromType: 'viewer',
+              }),
+            );
+          } catch (error) {
+            console.error('Error handling WebRTC offer:', error);
+          }
+        }
+      }
+
+      async function handleICECandidate(data) {
+        const { candidate } = data;
+
+        if (currentPeerConnection && candidate) {
+          try {
+            await currentPeerConnection.addIceCandidate(candidate);
+          } catch (error) {
+            console.error('Error adding ICE candidate:', error);
+          }
+        }
+      }
+
+      function handleBroadcasterUnavailable(broadcasterId) {
+        console.log(`Broadcaster ${broadcasterId} is unavailable`);
+
+        if (isViewing && broadcasters.length > 1) {
+          // Switch to next available broadcaster
+          switchToNextStream();
+        } else {
+          updateStatus('Broadcaster disconnected', 'stopped');
+        }
+      }
+
+      function handleBroadcasterListChange() {
+        // If currently viewing and current broadcaster is no longer available
+        if (isViewing && broadcasters.length > 0) {
+          const currentBroadcaster = broadcasters[currentBroadcasterIndex];
+          if (!currentBroadcaster) {
+            currentBroadcasterIndex = 0;
+            connectToCurrentBroadcaster();
+          }
+        }
+
+        // If no broadcasters and currently viewing, stop
+        if (isViewing && broadcasters.length === 0) {
+          updateStatus('All broadcasters disconnected', 'stopped');
+          stopViewing();
+        }
+      }
+
+      async function refreshBroadcasters() {
+        try {
+          const response = await fetch('/broadcasters');
+          const data = await response.json();
+
+          const newBroadcasters = data.broadcasters || [];
+
+          if (
+            JSON.stringify(newBroadcasters) !== JSON.stringify(broadcasters)
+          ) {
+            broadcasters = newBroadcasters;
+            updateBroadcastersList();
+            handleBroadcasterListChange();
+          }
+        } catch (error) {
+          console.error('Error fetching broadcasters:', error);
+        }
+      }
+
+      function updateBroadcastersList() {
+        const listElement = document.getElementById('broadcastersList');
+        const countElement = document.getElementById('broadcasterCount');
+
+        countElement.textContent = broadcasters.length;
+
+        if (broadcasters.length === 0) {
+          listElement.innerHTML =
+            '<div style="color: #666; font-style: italic;">No active broadcasters</div>';
+        } else {
+          listElement.innerHTML = broadcasters
+            .map((broadcaster, index) => {
+              const isActive = isViewing && index === currentBroadcasterIndex;
+              return `<div class="broadcaster-item ${
+                isActive ? 'active' : ''
+              }" onclick="switchToBroadcaster('${broadcaster.id}')">${
+                broadcaster.id
+              }</div>`;
+            })
+            .join('');
+        }
+      }
+
+      function startStatsCollection() {
+        if (statsInterval) {
+          clearInterval(statsInterval);
+        }
+
+        statsInterval = setInterval(async () => {
+          if (currentPeerConnection) {
+            try {
+              const stats = await currentPeerConnection.getStats();
+              updateWebRTCStats(stats);
+            } catch (error) {
+              console.error('Error getting WebRTC stats:', error);
+            }
+          }
+        }, 1000);
+      }
+
+      function updateWebRTCStats(stats) {
+        let inboundVideoStats = null;
+        let inboundAudioStats = null;
+
+        stats.forEach((stat) => {
+          if (stat.type === 'inbound-rtp' && stat.mediaType === 'video') {
+            inboundVideoStats = stat;
+          }
+          if (stat.type === 'inbound-rtp' && stat.mediaType === 'audio') {
+            inboundAudioStats = stat;
+          }
+        });
+
+        if (inboundVideoStats) {
+          const resolution = `${inboundVideoStats.frameWidth || '--'}x${
+            inboundVideoStats.frameHeight || '--'
+          }`;
+          document.getElementById('videoResolution').textContent = resolution;
+
+          const bitrate =
+            Math.round((inboundVideoStats.bytesReceived * 8) / 1000) || '--';
+          document.getElementById('bitrate').textContent = `${bitrate} kbps`;
+
+          document.getElementById('packetsLost').textContent =
+            inboundVideoStats.packetsLost || 0;
+        }
+      }
+
+      function updateStreamInfo() {
+        const currentBroadcaster =
+          isViewing && broadcasters.length > 0
+            ? broadcasters[currentBroadcasterIndex].id
+            : 'None';
+
+        document.getElementById('currentBroadcaster').textContent =
+          currentBroadcaster;
+        document.getElementById('autoSwitchStatus').textContent =
+          isViewing && !isPaused && broadcasters.length > 1 && !isManualMode
+            ? 'ON'
+            : 'OFF';
+      }
+
+      function updateCountdown() {
+        const countdownElement = document.getElementById('countdown');
+        if (
+          isViewing &&
+          !isPaused &&
+          broadcasters.length > 1 &&
+          !isManualMode
+        ) {
+          countdownElement.textContent = countdownValue;
+        } else {
+          countdownElement.textContent = '--';
+        }
+      }
+
+      function updateStatus(message, type) {
+        const statusElement = document.getElementById('status');
+        statusElement.textContent = message;
+        statusElement.className = `status ${type}`;
+      }
+
+      function updateConnectionState(state) {
+        document.getElementById('connectionState').textContent = state;
+      }
+
+      function updateUI() {
+        document.getElementById('startBtn').disabled = isViewing;
+        document.getElementById('pauseBtn').disabled =
+          !isViewing || broadcasters.length <= 1 || isManualMode;
+        document.getElementById('pauseBtn').textContent = isPaused
+          ? 'Resume Auto-Switch'
+          : 'Pause Auto-Switch';
+        document.getElementById('stopBtn').disabled = !isViewing;
+
+        updateStreamInfo();
+        updateBroadcastersList();
+      }
+
+      function updateSwitchInterval() {
+        const slider = document.getElementById('switchInterval');
+        switchInterval = parseInt(slider.value);
+        document.getElementById('intervalValue').textContent = switchInterval;
+
+        // Restart auto-switch with new interval if currently active
+        if (
+          isViewing &&
+          !isPaused &&
+          broadcasters.length > 1 &&
+          !isManualMode
+        ) {
+          startAutoSwitch();
+        }
+      }
+
+      function updateAutoPlay() {
+        // Auto-play setting is handled automatically by WebRTC
+      }
+
+      function updateManualMode() {
+        isManualMode = document.getElementById('manualMode').checked;
+
+        if (isManualMode) {
+          // Stop auto-switching
+          clearInterval(switchTimer);
+          clearInterval(countdownTimer);
+          switchTimer = null;
+          countdownTimer = null;
+          isPaused = false;
+        } else if (isViewing && !isPaused) {
+          // Start auto-switching
+          startAutoSwitch();
+        }
+
+        updateUI();
+      }
+
+      function startRefreshTimer() {
+        // Refresh broadcasters every 5 seconds
+        refreshTimer = setInterval(refreshBroadcasters, 5000);
+      }
+
+      // Clean up when page is about to unload
+      window.addEventListener('beforeunload', function () {
+        stopViewing();
+        if (refreshTimer) {
+          clearInterval(refreshTimer);
+        }
+        if (ws) {
+          ws.close();
+        }
+      });
+    </script>
+  </body>
+</html>
